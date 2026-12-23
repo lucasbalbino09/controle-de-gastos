@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Despesas</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1f2933; --muted: #6b7785; --line: #e3e7ec;
+    --primary: #2563eb; --primary-dark: #1d4ed8; --green: #15803d; --red: #b91c1c;
+    --pad: 24px; --gap: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; }
+
+  /* Cabeçalho */
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  .header-inner { max-width: 1280px; margin: 0 auto; padding: 14px var(--pad); display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+  header h1 { font-size: 20px; margin: 0; }
+  .month-nav { display: flex; align-items: center; gap: 6px; justify-content: center; }
+  .month-nav strong { min-width: 160px; text-align: center; font-size: 16px; }
+  .month-nav button { width: 38px; height: 38px; padding: 0; font-size: 20px; line-height: 1; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  header .toolbar { justify-content: flex-end; }
+
+  main { max-width: 1280px; margin: 0 auto; padding: 20px var(--pad) 48px; display: grid; gap: var(--gap); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0 0 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid #cdd3da; border-radius: 6px; background: #fff; color: var(--text); min-width: 0; }
+  input:focus, select:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #cdd3da; background: #fff; cursor: pointer; color: var(--text); white-space: nowrap; }
+  button:hover { background: #f0f2f5; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button.primary:hover { background: var(--primary-dark); }
+  button.link { border: none; background: none; color: var(--primary); padding: 4px 6px; }
+  button.danger { color: var(--red); }
+
+  /* Indicadores */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .kpi .label { font-size: 13px; color: var(--muted); }
+  .kpi .value { font-size: clamp(18px, 2.2vw, 24px); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+
+  /* Formulário de gasto */
+  .f-desc { flex: 2 1 200px; } .f-cat { flex: 1 1 150px; } .f-valor { flex: 1 1 120px; } .f-data { flex: 1 1 150px; }
+
+  /* Tabelas */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tfoot td { font-weight: 600; border-bottom: none; }
+  tr.current td { background: #eff6ff; }
+  tr.pago td.desc input { color: var(--muted); text-decoration: line-through; }
+  .empty { color: var(--muted); text-align: center; padding: 24px; }
+  td input { width: 100%; padding: 5px 7px; border-color: transparent; background: transparent; }
+  td input:hover { border-color: #cdd3da; }
+  td input:focus { background: #fff; }
+  td input[type=checkbox] { width: 18px; height: 18px; }
+  td.desc { min-width: 180px; }
+  td.catcol { min-width: 140px; }
+  td.datecol { width: 150px; }
+  td.valcol input { text-align: right; max-width: 130px; margin-left: auto; display: block; }
+
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap); align-items: start; }
+  .bar { height: 8px; background: #e8edf3; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .bar > span { display: block; height: 100%; background: var(--primary); }
+  .cat { margin-bottom: 10px; font-size: 14px; }
+  .cat .top { display: flex; justify-content: space-between; gap: 8px; }
+  .cat .top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat .top span:last-child { white-space: nowrap; }
+  .hint { font-size: 12px; color: var(--muted); }
+  #tbAno tr { cursor: pointer; }
+  #tbAno tr:hover td { background: #f6f8fb; }
+  .mes-curto { display: none; }
+
+  /* Laptop / tablet deitado: categoria passa para baixo dos gastos */
+  @media (max-width: 1100px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .header-inner { grid-template-columns: 1fr auto; grid-template-areas: "titulo acoes" "mes mes"; }
+    header h1 { grid-area: titulo; }
+    header .toolbar { grid-area: acoes; }
+    .month-nav { grid-area: mes; }
+  }
+
+  /* Tablet */
+  @media (max-width: 900px) {
+    :root { --pad: 16px; --gap: 14px; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi .value { font-size: clamp(18px, 4vw, 24px); }
+    td.desc { min-width: 120px; }
+    td.catcol { min-width: 100px; }
+    td.datecol { width: 140px; }
+    #tabGastos th, #tabGastos td { padding: 8px 4px; }
+    #tabGastos button.link { padding: 4px 2px; }
+  }
+
+  /* Celular */
+  @media (max-width: 640px) {
+    :root { --pad: 12px; --gap: 12px; }
+    body { font-size: 15px; }
+    input, select { font-size: 16px; } /* evita zoom automático no iPhone */
+    .header-inner { grid-template-columns: 1fr; grid-template-areas: "titulo" "mes" "acoes"; padding-top: 12px; padding-bottom: 12px; }
+    header h1 { font-size: 18px; text-align: center; }
+    header .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr; }
+    header .toolbar button { padding: 9px 6px; font-size: 14px; }
+    .month-nav { justify-content: space-between; }
+    .month-nav button { width: 44px; height: 44px; }
+    .card { padding: 14px; border-radius: 8px; }
+    .kpi { padding: 12px; }
+    .kpi .value { font-size: clamp(16px, 5vw, 20px); }
+
+    .row > label, .f-desc, .f-cat { flex: 1 1 100%; }
+    .f-valor, .f-data { flex: 1 1 calc(50% - 5px); }
+    #formGasto button[type=submit], #btnCopiar { width: 100%; padding: 11px; }
+    #btnUsarPadrao { padding: 6px 0; }
+
+    /* Gastos viram cartões */
+    #tabGastos thead { display: none; }
+    #tabGastos, #tabGastos tbody, #tabGastos tfoot { display: block; }
+    #tbGastos tr[data-id] {
+      display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "p d d" "p c v" "p dt x";
+      gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: center;
+    }
+    #tbGastos tr[data-id] td { padding: 0; border: none; min-width: 0; width: auto; }
+    #tbGastos td:nth-child(1) { grid-area: p; align-self: start; padding-top: 8px; }
+    #tbGastos td:nth-child(2) { grid-area: dt; }
+    #tbGastos td:nth-child(3) { grid-area: d; }
+    #tbGastos td:nth-child(4) { grid-area: c; }
+    #tbGastos td:nth-child(5) { grid-area: v; }
+    #tbGastos td:nth-child(6) { grid-area: x; text-align: right; }
+    #tbGastos td input { border-color: var(--line); padding: 7px 8px; }
+    #tbGastos td.desc input { font-weight: 600; }
+    #tbGastos td.valcol input { max-width: none; }
+    #tbGastos tr:not([data-id]) { display: block; }
+    #tbGastos tr:not([data-id]) td { display: block; border: none; }
+    #tabGastos tfoot tr { display: flex; justify-content: space-between; padding: 10px 0 0; }
+    #tabGastos tfoot td { padding: 0; }
+    #tabGastos tfoot td:empty { display: none; }
+
+    /* Resumo do ano mais compacto */
+    #tabAno th, #tabAno td { padding: 8px 4px; font-size: 13px; }
+    #tabAno th:nth-child(5), #tabAno td:nth-child(5) { display: none; }
+    .mes-longo { display: none; } .mes-curto { display: inline; }
+  }
+
+  @media (max-width: 360px) {
+    .kpis { grid-template-columns: 1fr; }
+    header .toolbar { grid-template-columns: 1fr 1fr; }
+    header .toolbar .primary { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+  <h1>Controle de Despesas</h1>
+  <div class="month-nav">
+    <button id="prevMonth" title="Mês anterior">‹</button>
+    <strong id="monthLabel"></strong>
+    <button id="nextMonth" title="Próximo mês">›</button>
+  </div>
+  <div class="toolbar">
+    <button class="primary" id="btnExport">Exportar para Excel</button>
+    <button id="btnBackup" title="Salva todos os dados num arquivo .json">Backup</button>
+    <button id="btnRestore" title="Carrega um backup .json">Restaurar</button>
+    <input type="file" id="fileRestore" accept=".json,application/json" hidden>
+  </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Renda</h2>
+    <div class="row">
+      <label>Quanto ganho por mês (padrão)
+        <input type="number" id="rendaPadrao" inputmode="decimal" step="0.01" min="0" placeholder="0,00">
+      </label>
+      <label>Renda deste mês
+        <input type="number" id="rendaMes" inputmode="decimal" step="0.01" min="0" placeholder="usa o padrão">
+      </label>
+      <button class="link" id="btnUsarPadrao">Usar o padrão neste mês</button>
+    </div>
+    <p class="hint">A renda do ano soma a renda de cada mês. Mês sem valor próprio usa o padrão. Use "Renda deste mês" para meses diferentes (13º, férias, bônus).</p>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi"><div class="label">Renda do mês</div><div class="value" id="kRendaMes"></div></div>
+    <div class="kpi"><div class="label">Gasto total do mês</div><div class="value" id="kGastoMes"></div><div class="sub" id="kGastoPct"></div></div>
+    <div class="kpi"><div class="label">Saldo do mês</div><div class="value" id="kSaldoMes"></div><div class="sub" id="kPendente"></div></div>
+    <div class="kpi"><div class="label">Renda do ano</div><div class="value" id="kRendaAno"></div><div class="sub" id="kAnoSub"></div></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Gastos do mês</h2>
+      <form id="formGasto" class="row" autocomplete="off">
+        <label class="f-desc">Descrição
+          <input id="gDesc" required placeholder="Ex.: Aluguel">
+        </label>
+        <label class="f-cat">Categoria
+          <input id="gCat" list="categorias" placeholder="Ex.: Moradia">
+        </label>
+        <label class="f-valor">Valor (R$)
+          <input id="gValor" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0,00">
+        </label>
+        <label class="f-data">Data
+          <input id="gData" type="date">
+        </label>
+        <button class="primary" type="submit">Adicionar</button>
+      </form>
+      <datalist id="categorias"></datalist>
+
+      <div class="toolbar" style="margin:14px 0 6px">
+        <button id="btnCopiar" title="Copia os gastos do mês anterior para este mês, como não pagos">Copiar gastos do mês anterior</button>
+      </div>
+
+      <div class="table-wrap"><table id="tabGastos">
+        <thead>
+          <tr><th>Pago</th><th>Data</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th><th></th></tr>
+        </thead>
+        <tbody id="tbGastos"></tbody>
+        <tfoot><tr><td colspan="4">Total</td><td class="num" id="tfTotal"></td><td></td></tr></tfoot>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>Por categoria</h2>
+      <div id="porCategoria"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 id="tituloAno"></h2>
+    <div class="table-wrap"><table id="tabAno">
+      <thead><tr><th>Mês</th><th class="num">Renda</th><th class="num">Gastos</th><th class="num">Saldo</th><th class="num">% da renda</th></tr></thead>
+      <tbody id="tbAno"></tbody>
+      <tfoot id="tfAno"></tfoot>
+    </table></div>
+  </section>
+</main>
+
+<script>
+/* ---------- Dados ---------- */
+const STORAGE_KEY = 'controle-despesas-v1';
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MESES_CURTO = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const CATEGORIAS_BASE = ['Moradia','Alimentação','Transporte','Saúde','Educação','Lazer','Contas da casa','Cartão de crédito','Assinaturas','Impostos','Investimentos','Outros'];
+
+let db = carregar();
+const hoje = new Date();
+let ano = hoje.getFullYear();
+let mes = hoje.getMonth(); // 0-11
+
+function carregar() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (d && typeof d === 'object' && d.meses) return d;
+  } catch (e) {}
+  return { rendaPadrao: 0, meses: {} };
+}
+function salvar() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+function chave(a, m) { return a + '-' + String(m + 1).padStart(2, '0'); }
+function dadosMes(a, m, criar) {
+  const k = chave(a, m);
+  if (!db.meses[k] && criar) db.meses[k] = { renda: null, gastos: [] };
+  return db.meses[k] || { renda: null, gastos: [] };
+}
+function rendaDoMes(a, m) {
+  const d = db.meses[chave(a, m)];
+  return d && d.renda != null ? d.renda : (db.rendaPadrao || 0);
+}
+function gastoDoMes(a, m) { return dadosMes(a, m).gastos.reduce((s, g) => s + g.valor, 0); }
+function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+/* ---------- Formatação ---------- */
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmt = v => brl.format(v || 0);
+const pct = v => isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—';
+const fmtData = iso => iso ? iso.split('-').reverse().join('/') : '';
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function num(v) { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+const $ = id => document.getElementById(id);
+
+/* ---------- Renderização ---------- */
+function render() {
+  $('monthLabel').textContent = MESES[mes] + ' / ' + ano;
+  $('rendaPadrao').value = db.rendaPadrao || '';
+  const dm = dadosMes(ano, mes);
+  $('rendaMes').value = dm.renda != null ? dm.renda : '';
+  $('rendaMes').placeholder = 'padrão: ' + fmt(db.rendaPadrao);
+
+  // Data padrão do formulário: hoje se for o mês atual, senão o dia 1
+  if (!$('gData').dataset.touched) {
+    const ehAtual = ano === hoje.getFullYear() && mes === hoje.getMonth();
+    $('gData').value = chave(ano, mes) + '-' + String(ehAtual ? hoje.getDate() : 1).padStart(2, '0');
+  }
+
+  // Categorias sugeridas
+  const cats = new Set(CATEGORIAS_BASE);
+  Object.values(db.meses).forEach(x => x.gastos.forEach(g => g.categoria && cats.add(g.categoria)));
+  $('categorias').innerHTML = [...cats].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(c => `<option value="${esc(c)}">`).join('');
+
+  // Tabela de gastos
+  const gastos = [...dm.gastos].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const total = gastos.reduce((s, g) => s + g.valor, 0);
+  $('tbGastos').innerHTML = gastos.length ? gastos.map(g => `
+    <tr class="${g.pago ? 'pago' : ''}" data-id="${g.id}">
+      <td><input type="checkbox" data-acao="pago" ${g.pago ? 'checked' : ''} title="Marcar como pago"></td>
+      <td class="datecol"><input type="date" aria-label="Data" data-campo="data" value="${esc(g.data)}"></td>
+      <td class="desc"><input aria-label="Descrição" data-campo="descricao" value="${esc(g.descricao)}"></td>
+      <td class="catcol"><input aria-label="Categoria" placeholder="Categoria" data-campo="categoria" list="categorias" value="${esc(g.categoria)}"></td>
+      <td class="num valcol"><input type="number" inputmode="decimal" step="0.01" min="0" data-campo="valor" value="${g.valor}" aria-label="Valor"></td>
+      <td><button class="link danger" data-acao="excluir" title="Excluir">Excluir</button></td>
+    </tr>`).join('') : `<tr><td colspan="6" class="empty">Nenhum gasto lançado neste mês.</td></tr>`;
+  $('tfTotal').textContent = fmt(total);
+
+  // KPIs
+  const renda = rendaDoMes(ano, mes);
+  const saldo = renda - total;
+  const pendente = gastos.filter(g => !g.pago).reduce((s, g) => s + g.valor, 0);
+  $('kRendaMes').textContent = fmt(renda);
+  $('kGastoMes').textContent = fmt(total);
+  $('kGastoPct').textContent = renda ? pct(total / renda) + ' da renda' : '';
+  $('kSaldoMes').textContent = fmt(saldo);
+  $('kSaldoMes').className = 'value ' + (saldo < 0 ? 'neg' : 'pos');
+  $('kPendente').textContent = pendente ? 'A pagar: ' + fmt(pendente) : (gastos.length ? 'Tudo pago' : '');
+
+  // Por categoria
+  const porCat = {};
+  gastos.forEach(g => { const c = g.categoria || 'Sem categoria'; porCat[c] = (porCat[c] || 0) + g.valor; });
+  const listaCat = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  $('porCategoria').innerHTML = listaCat.length ? listaCat.map(([c, v]) => `
+    <div class="cat"><div class="top"><span>${esc(c)}</span><span>${fmt(v)} <span class="hint">(${pct(v / total)})</span></span></div>
+    <div class="bar"><span style="width:${(v / listaCat[0][1] * 100).toFixed(1)}%"></span></div></div>`).join('')
+    : '<p class="hint">Sem gastos neste mês.</p>';
+
+  // Resumo do ano
+  $('tituloAno').textContent = 'Resumo de ' + ano;
+  let tR = 0, tG = 0;
+  $('tbAno').innerHTML = MESES.map((nome, m) => {
+    const r = rendaDoMes(ano, m), g = gastoDoMes(ano, m), s = r - g;
+    tR += r; tG += g;
+    return `<tr class="${m === mes ? 'current' : ''}" data-mes="${m}" title="Abrir ${nome}">
+      <td><span class="mes-longo">${nome}</span><span class="mes-curto">${MESES_CURTO[m]}</span></td><td class="num">${fmt(r)}</td><td class="num">${fmt(g)}</td>
+      <td class="num ${s < 0 ? 'neg' : ''}">${fmt(s)}</td><td class="num">${r ? pct(g / r) : '—'}</td></tr>`;
+  }).join('');
+  $('tfAno').innerHTML = `<tr><td><span class="mes-longo">Total do ano</span><span class="mes-curto">Total</span></td><td class="num">${fmt(tR)}</td><td class="num">${fmt(tG)}</td>
+    <td class="num ${tR - tG < 0 ? 'neg' : 'pos'}">${fmt(tR - tG)}</td><td class="num">${tR ? pct(tG / tR) : '—'}</td></tr>`;
+  $('kRendaAno').textContent = fmt(tR);
+  $('kAnoSub').textContent = 'Gastos no ano: ' + fmt(tG);
+}
+
+/* ---------- Eventos ---------- */
+$('prevMonth').onclick = () => { mes--; if (mes < 0) { mes = 11; ano--; } $('gData').dataset.touched = ''; render(); };
+$('nextMonth').onclick = () => { mes++; if (mes > 11) { mes = 0; ano++; } $('gData').dataset.touched = ''; render(); };
+$('tbAno').onclick = e => { const tr = e.target.closest('tr[data-mes]'); if (tr) { mes = +tr.dataset.mes; $('gData').dataset.touched = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
+
+$('rendaPadrao').onchange = e => { db.rendaPadrao = num(e.target.value); salvar(); render(); };
+$('rendaMes').onchange = e => {
+  const d = dadosMes(ano, mes, true);
+  d.renda = e.target.value === '' ? null : num(e.target.value);
+  salvar(); render();
+};
+$('btnUsarPadrao').onclick = () => { dadosMes(ano, mes, true).renda = null; salvar(); render(); };
+$('gData').oninput = e => { e.target.dataset.touched = '1'; };
+
+$('formGasto').onsubmit = e => {
+  e.preventDefault();
+  const valor = num($('gValor').value);
+  const descricao = $('gDesc').value.trim();
+  if (!descricao || valor <= 0) return;
+  dadosMes(ano, mes, true).gastos.push({
+    id: novoId(), descricao, categoria: $('gCat').value.trim(), valor, data: $('gData').value, pago: false
+  });
+  salvar();
+  $('gDesc').value = ''; $('gValor').value = ''; $('gCat').value = '';
+  render();
+  $('gDesc').focus();
+};
+
+$('tbGastos').addEventListener('change', e => {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  const g = dadosMes(ano, mes, true).gastos.find(x => x.id === tr.dataset.id); if (!g) return;
+  if (e.target.dataset.acao === 'pago') g.pago = e.target.checked;
+  const campo = e.target.dataset.campo;
+  if (campo === 'valor') g.valor = num(e.target.value);
+  else if (campo) g[campo] = e.target.value.trim();
+  salvar(); render();
+});
+$('tbGastos').addEventListener('click', e => {
+  if (e.target.dataset.acao !== 'excluir') return;
+  const tr = e.target.closest('tr[data-id]');
+  const d = dadosMes(ano, mes, true);
+  const g = d.gastos.find(x => x.id === tr.dataset.id);
+  if (g && confirm(`Excluir "${g.descricao}" (${fmt(g.valor)})?`)) {
+    d.gastos = d.gastos.filter(x => x.id !== g.id); salvar(); render();
+  }
+});
+
+$('btnCopiar').onclick = () => {
+  const pa = mes === 0 ? ano - 1 : ano, pm = mes === 0 ? 11 : mes - 1;
+  const anterior = dadosMes(pa, pm).gastos;
+  if (!anterior.length) { alert('O mês anterior não tem gastos.'); return; }
+  const atual = dadosMes(ano, mes, true);
+  if (atual.gastos.length && !confirm(`Este mês já tem ${atual.gastos.length} gasto(s). Adicionar os ${anterior.length} do mês anterior mesmo assim?`)) return;
+  const ultimoDia = new Date(ano, mes + 1, 0).getDate();
+  anterior.forEach(g => {
+    const dia = g.data ? Math.min(+g.data.slice(8, 10), ultimoDia) : 1;
+    atual.gastos.push({ ...g, id: novoId(), pago: false, data: chave(ano, mes) + '-' + String(dia).padStart(2, '0') });
+  });
+  salvar(); render();
+};
+
+$('btnBackup').onclick = () => baixar(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }),
+  `backup-despesas-${new Date().toISOString().slice(0, 10)}.json`);
+$('btnRestore').onclick = () => $('fileRestore').click();
+$('fileRestore').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || typeof d !== 'object' || !d.meses) throw new Error();
+    if (!confirm('Substituir os dados atuais pelos do backup?')) return;
+    db = d; salvar(); render();
+  } catch { alert('Arquivo de backup inválido.'); }
+  finally { e.target.value = ''; }
+};
+
+$('btnExport').onclick = () => {
+  baixar(gerarXlsx(montarPlanilhas()), `despesas-${ano}.xlsx`);
+};
+
+function baixar(blob, nome) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- Exportação Excel (.xlsx gerado no navegador, sem bibliotecas) ---------- */
+// Estilos: 0 normal, 1 negrito, 2 moeda, 3 moeda negrito, 4 título, 5 cabeçalho, 6 percentual, 7 percentual negrito
+function montarPlanilhas() {
+  const planilhas = [];
+
+  // Resumo do ano
+  const linhas = [
+    [{ v: 'Resumo de ' + ano, s: 4 }],
+    [],
+    [{ v: 'Mês', s: 5 }, { v: 'Renda', s: 5 }, { v: 'Gastos', s: 5 }, { v: 'Saldo', s: 5 }, { v: '% da renda', s: 5 }]
+  ];
+  let tR = 0, tG = 0;
+  MESES.forEach((nome, m) => {
+    const r = rendaDoMes(ano, m), g = gastoDoMes(ano, m), n = linhas.length + 1;
+    tR += r; tG += g;
+    linhas.push([{ v: nome }, { v: r, s: 2 }, { v: g, s: 2 },
+      { f: `B${n}-C${n}`, v: r - g, s: 2 }, { f: `IF(B${n}=0,0,C${n}/B${n})`, v: r ? g / r : 0, s: 6 }]);
+  });
+  const nT = linhas.length + 1;
+  linhas.push([{ v: 'Total do ano', s: 1 }, { f: `SUM(B4:B15)`, v: tR, s: 3 }, { f: `SUM(C4:C15)`, v: tG, s: 3 },
+    { f: `B${nT}-C${nT}`, v: tR - tG, s: 3 }, { f: `IF(B${nT}=0,0,C${nT}/B${nT})`, v: tR ? tG / tR : 0, s: 7 }]);
+  planilhas.push({ nome: 'Resumo ' + ano, cols: [18, 16, 16, 16, 12], linhas });
+
+  // Uma aba por mês com gastos (e sempre o mês aberto na tela)
+  MESES.forEach((nome, m) => {
+    const d = dadosMes(ano, m);
+    if (!d.gastos.length && m !== mes) return;
+    const gastos = [...d.gastos].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    const renda = rendaDoMes(ano, m), total = gastoDoMes(ano, m);
+    const ini = 8, fim = Math.max(ini, ini + gastos.length - 1);
+    const l = [
+      [{ v: `Despesas - ${nome}/${ano}`, s: 4 }],
+      [],
+      [{ v: 'Renda do mês', s: 1 }, { v: renda, s: 2 }],
+      [{ v: 'Total de gastos', s: 1 }, { f: `SUM(D${ini}:D${fim})`, v: total, s: 2 }],
+      [{ v: 'Saldo', s: 1 }, { f: 'B3-B4', v: renda - total, s: 3 }],
+      [],
+      [{ v: 'Data', s: 5 }, { v: 'Descrição', s: 5 }, { v: 'Categoria', s: 5 }, { v: 'Valor', s: 5 }, { v: 'Pago', s: 5 }]
+    ];
+    gastos.forEach(g => l.push([{ v: fmtData(g.data) }, { v: g.descricao }, { v: g.categoria || '' }, { v: g.valor, s: 2 }, { v: g.pago ? 'Sim' : 'Não' }]));
+    planilhas.push({ nome: `${MESES_CURTO[m]}-${ano}`, cols: [12, 34, 20, 16, 8], linhas: l });
+  });
+  return planilhas;
+}
+
+function gerarXlsx(planilhas) {
+  const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => { let s = ''; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+
+  const sheetXml = p => {
+    const rows = p.linhas.map((linha, ri) => {
+      const cells = linha.map((c, ci) => {
+        if (!c) return '';
+        const ref = col(ci) + (ri + 1), st = c.s ? ` s="${c.s}"` : '';
+        if (c.f) return `<c r="${ref}"${st}><f>${x(c.f)}</f><v>${c.v ?? 0}</v></c>`;
+        if (typeof c.v === 'number') return `<c r="${ref}"${st}><v>${c.v}</v></c>`;
+        if (c.v == null || c.v === '') return c.s ? `<c r="${ref}"${st}/>` : '';
+        return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${x(c.v)}</t></is></c>`;
+      }).join('');
+      return `<row r="${ri + 1}">${cells}</row>`;
+    }).join('');
+    const cols = p.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`;
+  };
+
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;[Red]\\-&quot;R$&quot;\\ #,##0.00"/></numFmts>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="10" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${planilhas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><calcPr fullCalcOnLoad="1"/><sheets>${planilhas.map((p, i) => `<sheet name="${x(p.nome.slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${planilhas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${planilhas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', styles],
+    ...planilhas.map((p, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(p)])
+  ];
+  return new Blob([zip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+// ZIP sem compressão (método "store"), suficiente para .xlsx
+function zip(files) {
+  const enc = new TextEncoder();
+  const crcTable = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const d = new Date();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const partes = [], central = [];
+  let offset = 0;
+  for (const [nome, conteudo] of files) {
+    const n = enc.encode(nome), data = enc.encode(conteudo), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, n.length, true); h.setUint16(28, 0, true);
+    partes.push(new Uint8Array(h.buffer), n, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, n.length, true);
+    c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), n);
+    offset += 30 + n.length + data.length;
+  }
+  const tamCentral = central.reduce((s, p) => s + p.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, tamCentral, true); e.setUint32(16, offset, true);
+  return new Blob([...partes, ...central, new Uint8Array(e.buffer)]);
+}
+
+render();
+</script>
+</body>
+</html>
