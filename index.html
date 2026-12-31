@@ -80,11 +80,26 @@
   #tbAno tr:hover td { background: #f6f8fb; }
   .mes-curto { display: none; }
 
+  /* Onde salvar */
+  .brand { min-width: 0; }
+  .pill { display: block; border: none; background: none; padding: 2px 0 0; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .pill.ok { color: var(--green); } .pill.erro { color: var(--red); } .pill.trab { color: #b45309; }
+  .brand .pill { margin: 0; }
+  .segmented { display: inline-flex; border: 1px solid #cdd3da; border-radius: 8px; overflow: hidden; }
+  .segmented button { border: none; border-radius: 0; border-right: 1px solid #cdd3da; }
+  .segmented button:last-child { border-right: none; }
+  .segmented button.ativo { background: var(--primary); color: #fff; }
+  .segmented button.indisponivel:not(.ativo) { color: var(--muted); }
+  .nuvem-status { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #9aa5b1; margin-right: 7px; vertical-align: 1px; }
+  .dot.ok { background: var(--green); } .dot.erro { background: var(--red); } .dot.trab { background: #d97706; }
+  #cardNuvem .hint { margin: 8px 0 0; }
+
   /* Laptop / tablet deitado: categoria passa para baixo dos gastos */
   @media (max-width: 1100px) {
     .grid2 { grid-template-columns: 1fr; }
     .header-inner { grid-template-columns: 1fr auto; grid-template-areas: "titulo acoes" "mes mes"; }
-    header h1 { grid-area: titulo; }
+    .brand { grid-area: titulo; }
     header .toolbar { grid-area: acoes; }
     .month-nav { grid-area: mes; }
   }
@@ -107,7 +122,8 @@
     body { font-size: 15px; }
     input, select { font-size: 16px; } /* evita zoom automático no iPhone */
     .header-inner { grid-template-columns: 1fr; grid-template-areas: "titulo" "mes" "acoes"; padding-top: 12px; padding-bottom: 12px; }
-    header h1 { font-size: 18px; text-align: center; }
+    header h1 { font-size: 18px; }
+    .brand { text-align: center; }
     header .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr; }
     header .toolbar button { padding: 9px 6px; font-size: 14px; }
     .month-nav { justify-content: space-between; }
@@ -120,6 +136,9 @@
     .f-valor, .f-data { flex: 1 1 calc(50% - 5px); }
     #formGasto button[type=submit], #btnCopiar { width: 100%; padding: 11px; }
     #btnUsarPadrao { padding: 6px 0; }
+    .brand .pill { margin: 0 auto; }
+    .segmented { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+    .segmented button { padding: 10px 4px; font-size: 14px; white-space: normal; }
 
     /* Gastos viram cartões */
     #tabGastos thead { display: none; }
@@ -161,7 +180,7 @@
 <body>
 <header>
   <div class="header-inner">
-  <h1>Controle de Despesas</h1>
+  <div class="brand"><h1>Controle de Despesas</h1><button class="pill" id="pillNuvem" title="Onde os dados são salvos"></button></div>
   <div class="month-nav">
     <button id="prevMonth" title="Mês anterior">‹</button>
     <strong id="monthLabel"></strong>
@@ -177,6 +196,21 @@
 </header>
 
 <main>
+  <section class="card" id="cardNuvem">
+    <h2>Onde salvar</h2>
+    <div class="segmented" id="seletorNuvem">
+      <button data-modo="local">Neste aparelho</button>
+      <button data-modo="google">Google Drive</button>
+      <button data-modo="onedrive">OneDrive</button>
+    </div>
+    <div class="nuvem-status">
+      <span><span id="nuvemDot" class="dot"></span><span id="nuvemStatus"></span></span>
+      <button class="link" id="btnConectar" hidden>Conectar</button>
+      <button class="link" id="btnSincronizar" hidden>Sincronizar agora</button>
+    </div>
+    <p class="hint" id="nuvemHint"></p>
+  </section>
+
   <section class="card">
     <h2>Renda</h2>
     <div class="row">
@@ -266,7 +300,11 @@ function carregar() {
   } catch (e) {}
   return { rendaPadrao: 0, meses: {} };
 }
-function salvar() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+function salvar() {
+  db.atualizadoEm = new Date().toISOString();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  marcarAlterado();
+}
 function chave(a, m) { return a + '-' + String(m + 1).padStart(2, '0'); }
 function dadosMes(a, m, criar) {
   const k = chave(a, m);
@@ -577,7 +615,338 @@ function zip(files) {
   return new Blob([...partes, ...central, new Uint8Array(e.buffer)]);
 }
 
+/* ---------- Armazenamento em nuvem (Google Drive / OneDrive) ---------- */
+// IDs de cliente dos apps registrados no Google e na Microsoft.
+// Eles são públicos (não são senha) e podem ficar no código. Veja CONFIGURAR-NUVEM.md.
+const CONFIG_NUVEM = {
+  googleClientId: '',      // ex.: '1234-abc.apps.googleusercontent.com'
+  microsoftClientId: '',   // ex.: '00000000-0000-0000-0000-000000000000'
+  microsoftTenant: 'common'
+};
+const CFG_KEY = 'controle-despesas-nuvem';
+const PASTA_NUVEM = 'Controle de Despesas';
+const ARQUIVO_NUVEM = 'dados.json';
+
+let cfgNuvem = (() => { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; } })();
+if (!cfgNuvem.modo) cfgNuvem.modo = 'local';
+function salvarCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfgNuvem)); }
+const nuvem = { estado: 'ocioso', erro: '', timer: null, ocupado: false, deNovo: false };
+
+function erroAuth(msg) { return Object.assign(new Error(msg), { auth: true }); }
+function b64url(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function carregarScript(src) {
+  return new Promise((ok, falha) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = ok;
+    s.onerror = () => falha(new Error('Não foi possível carregar o login. Verifique a internet.'));
+    document.head.appendChild(s);
+  });
+}
+async function requisicao(url, opts, token, nome, permitir404) {
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + token, ...(opts && opts.headers || {}) } });
+  if (r.status === 401) throw erroAuth(`A sessão do ${nome} expirou. Conecte de novo.`);
+  if (!r.ok && !(permitir404 && r.status === 404)) throw new Error(`${nome} respondeu com erro ${r.status}.`);
+  return r;
+}
+
+/* Google Drive: login com Google Identity Services, escopo drive.file
+   (a página só enxerga os arquivos que ela mesma criou). */
+const GOOGLE = {
+  nome: 'Google Drive',
+  configurado: () => !!CONFIG_NUVEM.googleClientId,
+  _token() {
+    try { const t = JSON.parse(sessionStorage.getItem('cd-google-token')); return t && t.expira > Date.now() + 60000 ? t.token : null; }
+    catch { return null; }
+  },
+  conectado() { return !!this._token(); },
+  async conectar() {
+    await carregarScript('https://accounts.google.com/gsi/client');
+    const resp = await new Promise((ok, falha) => {
+      const cliente = google.accounts.oauth2.initTokenClient({
+        client_id: CONFIG_NUVEM.googleClientId,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: r => r.error ? falha(new Error(r.error_description || r.error)) : ok(r),
+        error_callback: e => falha(new Error(e && e.type === 'popup_closed' ? 'Login cancelado.' : 'Não foi possível abrir o login do Google (verifique se o navegador bloqueou a janela).'))
+      });
+      cliente.requestAccessToken({ prompt: cfgNuvem.googleAutorizado ? '' : 'consent' });
+    });
+    sessionStorage.setItem('cd-google-token', JSON.stringify({ token: resp.access_token, expira: Date.now() + resp.expires_in * 1000 }));
+    cfgNuvem.googleAutorizado = true; salvarCfg();
+  },
+  _req(url, opts = {}, permitir404) {
+    const t = this._token();
+    if (!t) return Promise.reject(erroAuth('Conecte ao Google Drive para sincronizar.'));
+    return requisicao(url, opts, t, this.nome, permitir404);
+  },
+  async _buscar(q) {
+    const r = await this._req(`https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id)&q=${encodeURIComponent(q)}`);
+    const j = await r.json();
+    return j.files && j.files[0] ? j.files[0].id : null;
+  },
+  async _ids() {
+    const g = cfgNuvem.google || (cfgNuvem.google = {});
+    if (!g.pastaId) {
+      g.pastaId = await this._buscar(`name='${PASTA_NUVEM}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      if (!g.pastaId) {
+        const r = await this._req('https://www.googleapis.com/drive/v3/files?fields=id', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: PASTA_NUVEM, mimeType: 'application/vnd.google-apps.folder' })
+        });
+        g.pastaId = (await r.json()).id;
+      }
+      g.arquivoId = null; salvarCfg();
+    }
+    if (!g.arquivoId) {
+      g.arquivoId = await this._buscar(`name='${ARQUIVO_NUVEM}' and '${g.pastaId}' in parents and trashed=false`);
+      salvarCfg();
+    }
+    return g;
+  },
+  async ler() {
+    const g = await this._ids();
+    if (!g.arquivoId) return null;
+    const r = await this._req(`https://www.googleapis.com/drive/v3/files/${g.arquivoId}?alt=media`, {}, true);
+    if (r.status === 404) { delete cfgNuvem.google; salvarCfg(); return null; }
+    return r.json();
+  },
+  async gravar(dados) {
+    const g = await this._ids();
+    const corpo = JSON.stringify(dados);
+    if (g.arquivoId) {
+      const r = await this._req(`https://www.googleapis.com/upload/drive/v3/files/${g.arquivoId}?uploadType=media`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: corpo }, true);
+      if (r.status !== 404) return;
+      delete cfgNuvem.google; salvarCfg();
+      return this.gravar(dados);
+    }
+    const lim = 'cd' + Math.random().toString(36).slice(2);
+    const meta = JSON.stringify({ name: ARQUIVO_NUVEM, parents: [g.pastaId], mimeType: 'application/json' });
+    const body = `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${lim}\r\nContent-Type: application/json\r\n\r\n${corpo}\r\n--${lim}--`;
+    const r = await this._req('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+      { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${lim}` }, body });
+    g.arquivoId = (await r.json()).id; salvarCfg();
+  },
+  async desconectar() {
+    const t = this._token();
+    if (t && window.google && google.accounts) google.accounts.oauth2.revoke(t, () => {});
+    sessionStorage.removeItem('cd-google-token');
+  }
+};
+
+/* OneDrive: login Microsoft com OAuth 2.0 + PKCE (sem biblioteca), escopo Files.ReadWrite.AppFolder
+   (a página só enxerga a pasta Aplicativos/Apps > <nome do app>). */
+const ONEDRIVE = {
+  nome: 'OneDrive',
+  configurado: () => !!CONFIG_NUVEM.microsoftClientId,
+  escopo: 'Files.ReadWrite.AppFolder offline_access',
+  _base: () => `https://login.microsoftonline.com/${CONFIG_NUVEM.microsoftTenant || 'common'}/oauth2/v2.0`,
+  _redirect: () => location.origin + location.pathname.replace(/index\.html$/, ''),
+  _tok() { try { return JSON.parse(localStorage.getItem('cd-ms-token')); } catch { return null; } },
+  conectado() { const t = this._tok(); return !!(t && (t.refresh || t.expira > Date.now() + 60000)); },
+  async urlLogin() {
+    const verificador = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const desafio = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verificador))));
+    const estado = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    sessionStorage.setItem('cd-ms-pkce', JSON.stringify({ verificador, estado }));
+    const p = new URLSearchParams({
+      client_id: CONFIG_NUVEM.microsoftClientId, response_type: 'code', response_mode: 'query',
+      redirect_uri: this._redirect(), scope: this.escopo, state: estado,
+      code_challenge: desafio, code_challenge_method: 'S256', prompt: 'select_account'
+    });
+    return `${this._base()}/authorize?${p}`;
+  },
+  async conectar() {
+    location.assign(await this.urlLogin());
+    return new Promise(() => {}); // a página sai para o login da Microsoft e volta depois
+  },
+  // Chamado ao abrir a página: trata a volta do login da Microsoft (?code=...)
+  async retornoLogin() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('code') && !q.has('error')) return false;
+    const pk = JSON.parse(sessionStorage.getItem('cd-ms-pkce') || 'null');
+    sessionStorage.removeItem('cd-ms-pkce');
+    history.replaceState(null, '', this._redirect() + location.hash);
+    if (q.get('error')) throw new Error(q.get('error') === 'access_denied' ? 'Login cancelado.' : (q.get('error_description') || 'Falha no login da Microsoft.'));
+    if (!pk || pk.estado !== q.get('state')) throw new Error('Login inválido. Tente conectar de novo.');
+    await this._pedirToken({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: this._redirect(), code_verifier: pk.verificador });
+    return true;
+  },
+  async _pedirToken(params) {
+    const r = await fetch(`${this._base()}/token`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CONFIG_NUVEM.microsoftClientId, scope: this.escopo, ...params })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { localStorage.removeItem('cd-ms-token'); throw erroAuth('Conecte de novo ao OneDrive.'); }
+    localStorage.setItem('cd-ms-token', JSON.stringify({ access: j.access_token, expira: Date.now() + j.expires_in * 1000, refresh: j.refresh_token }));
+  },
+  async _access() {
+    let t = this._tok();
+    if (!t) throw erroAuth('Conecte ao OneDrive para sincronizar.');
+    if (t.expira < Date.now() + 60000) {
+      if (!t.refresh) throw erroAuth('Conecte de novo ao OneDrive.');
+      await this._pedirToken({ grant_type: 'refresh_token', refresh_token: t.refresh });
+      t = this._tok();
+    }
+    return t.access;
+  },
+  _url: () => `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${ARQUIVO_NUVEM}`,
+  async ler() {
+    // O /content responde com redirecionamento, que não funciona bem no navegador; usamos o downloadUrl.
+    const r = await requisicao(this._url(), {}, await this._access(), this.nome, true);
+    if (r.status === 404) return null;
+    const url = (await r.json())['@microsoft.graph.downloadUrl'];
+    const d = await fetch(url);
+    if (!d.ok) throw new Error(`${this.nome} respondeu com erro ${d.status}.`);
+    return d.json();
+  },
+  async gravar(dados) {
+    await requisicao(this._url() + ':/content', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) },
+      await this._access(), this.nome);
+  },
+  async desconectar() { localStorage.removeItem('cd-ms-token'); }
+};
+
+const PROVEDORES = { google: GOOGLE, onedrive: ONEDRIVE };
+const provedor = () => PROVEDORES[cfgNuvem.modo] || null;
+const origemSegura = () => location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const temDados = () => !!db.rendaPadrao || Object.values(db.meses).some(m => m.gastos.length || m.renda != null);
+const hora = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+
+// Chamado por salvar() a cada alteração
+function marcarAlterado() {
+  if (!provedor()) return;
+  cfgNuvem.pendente = true; salvarCfg();
+  clearTimeout(nuvem.timer);
+  nuvem.timer = setTimeout(sincronizar, 1500);
+  renderNuvem();
+}
+
+function aplicarRemoto(remoto) {
+  db = remoto;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  cfgNuvem.ultimaVersao = remoto.atualizadoEm || '';
+  cfgNuvem.pendente = false;
+  render();
+}
+
+async function enviar(p) {
+  if (!db.atualizadoEm) { db.atualizadoEm = new Date().toISOString(); localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+  const copia = JSON.parse(JSON.stringify(db));
+  await p.gravar(copia);
+  cfgNuvem.ultimaVersao = copia.atualizadoEm;
+  if (db.atualizadoEm === copia.atualizadoEm) cfgNuvem.pendente = false; // se mudou durante o envio, envia de novo depois
+}
+
+async function sincronizar() {
+  const p = provedor(); if (!p) return;
+  if (nuvem.ocupado) { nuvem.deNovo = true; return; }
+  if (!p.conectado()) { nuvem.estado = 'desconectado'; renderNuvem(); return; }
+  nuvem.ocupado = true; nuvem.estado = 'sincronizando'; nuvem.erro = ''; renderNuvem();
+  try {
+    const remoto = await p.ler();
+    const valido = remoto && typeof remoto === 'object' && remoto.meses;
+    const versaoRemota = valido ? (remoto.atualizadoEm || '') : null;
+    if (valido && versaoRemota === db.atualizadoEm) {
+      cfgNuvem.ultimaVersao = versaoRemota; cfgNuvem.pendente = false;           // já iguais
+    } else if (valido && versaoRemota !== (cfgNuvem.ultimaVersao || '')) {      // mudou em outro aparelho
+      if (!cfgNuvem.pendente) aplicarRemoto(remoto);
+      else if (confirm(`Os dados no ${p.nome} foram alterados em outro aparelho (${hora(versaoRemota)}), e este aparelho também tem alterações (${hora(db.atualizadoEm)}).\n\nOK: usar os dados do ${p.nome} (as alterações deste aparelho são descartadas).\nCancelar: manter os dados deste aparelho e enviar para o ${p.nome}.`))
+        aplicarRemoto(remoto);
+      else await enviar(p);
+    } else if (cfgNuvem.pendente || !valido) {
+      await enviar(p);
+    }
+    nuvem.estado = cfgNuvem.pendente ? 'sincronizando' : 'ok';
+    cfgNuvem.ultimaSync = new Date().toISOString(); salvarCfg();
+  } catch (e) {
+    nuvem.estado = e.auth ? 'desconectado' : 'erro';
+    nuvem.erro = e.message || String(e);
+  } finally {
+    nuvem.ocupado = false; renderNuvem();
+    if (nuvem.deNovo || (cfgNuvem.pendente && nuvem.estado === 'sincronizando')) { nuvem.deNovo = false; sincronizar(); }
+  }
+}
+
+async function conectarNuvem() {
+  const p = provedor(); if (!p) return;
+  nuvem.estado = 'conectando'; nuvem.erro = ''; renderNuvem();
+  try { await p.conectar(); await sincronizar(); }
+  catch (e) { nuvem.estado = 'desconectado'; nuvem.erro = e.message || String(e); renderNuvem(); }
+}
+
+async function escolherModo(modo) {
+  if (modo === cfgNuvem.modo) return;
+  const p = PROVEDORES[modo];
+  if (p && !p.configurado()) {
+    alert(`O ${p.nome} ainda não foi configurado nesta página.\n\nÉ preciso registrar o app e colocar o ID de cliente em CONFIG_NUVEM, no index.html. O passo a passo está no arquivo CONFIGURAR-NUVEM.md.`);
+    return;
+  }
+  if (p && !origemSegura()) {
+    alert(`O login do ${p.nome} só funciona com a página aberta pelo endereço do GitHub Pages (https) ou por localhost.\n\nAberta direto do disco, use "Neste aparelho".`);
+    return;
+  }
+  const anterior = provedor();
+  if (anterior && !confirm(`Parar de salvar no ${anterior.nome}? Os dados continuam neste aparelho e no ${anterior.nome}.`)) return;
+  if (anterior) { try { await anterior.desconectar(); } catch {} }
+  clearTimeout(nuvem.timer);
+  cfgNuvem = { modo, pendente: temDados() }; // dados já existentes contam como alteração a enviar
+  salvarCfg();
+  nuvem.estado = 'ocioso'; nuvem.erro = '';
+  renderNuvem();
+  if (p) await conectarNuvem();
+}
+
+function renderNuvem() {
+  const p = provedor();
+  document.querySelectorAll('#seletorNuvem button').forEach(b => {
+    const pr = PROVEDORES[b.dataset.modo];
+    b.classList.toggle('ativo', b.dataset.modo === cfgNuvem.modo);
+    b.classList.toggle('indisponivel', !!pr && !pr.configurado());
+    b.setAttribute('aria-pressed', b.dataset.modo === cfgNuvem.modo);
+  });
+  let texto, classe = '';
+  if (!p) texto = 'Os dados ficam só neste navegador.';
+  else if (nuvem.estado === 'conectando') { texto = `Conectando ao ${p.nome}…`; classe = 'trab'; }
+  else if (nuvem.estado === 'sincronizando') { texto = `Sincronizando com o ${p.nome}…`; classe = 'trab'; }
+  else if (nuvem.estado === 'erro') { texto = `Erro ao sincronizar: ${nuvem.erro} As alterações ficam salvas neste aparelho.`; classe = 'erro'; }
+  else if (nuvem.estado === 'desconectado' || !p.conectado()) { texto = `Desconectado do ${p.nome}.${nuvem.erro ? ' ' + nuvem.erro : ''}${cfgNuvem.pendente ? ' Há alterações esperando envio.' : ''}`; classe = 'erro'; }
+  else if (cfgNuvem.pendente) { texto = `Alterações esperando envio para o ${p.nome}.`; classe = 'trab'; }
+  else { texto = `Sincronizado com o ${p.nome} em ${hora(cfgNuvem.ultimaSync)}.`; classe = 'ok'; }
+  $('nuvemStatus').textContent = texto;
+  $('nuvemDot').className = 'dot ' + classe;
+  const conectado = p && p.conectado() && nuvem.estado !== 'desconectado';
+  $('btnConectar').hidden = !p || conectado || nuvem.estado === 'conectando';
+  $('btnConectar').textContent = p ? `Conectar ao ${p.nome}` : 'Conectar';
+  $('btnSincronizar').hidden = !conectado || nuvem.estado === 'sincronizando';
+  $('nuvemHint').textContent =
+    cfgNuvem.modo === 'google' ? `Os dados ficam no arquivo ${ARQUIVO_NUVEM}, na pasta "${PASTA_NUVEM}" do seu Google Drive. Abra esta página em outro aparelho, escolha Google Drive e entre na mesma conta.` :
+    cfgNuvem.modo === 'onedrive' ? `Os dados ficam no arquivo ${ARQUIVO_NUVEM}, na pasta Aplicativos › ${PASTA_NUVEM} do seu OneDrive. Abra esta página em outro aparelho, escolha OneDrive e entre na mesma conta.` :
+    'Se limpar os dados do navegador, os gastos somem. Use Backup ou salve na nuvem.';
+  $('pillNuvem').textContent = p ? `${p.nome}: ${classe === 'ok' ? 'sincronizado' : classe === 'trab' ? 'sincronizando' : classe === 'erro' ? 'atenção' : ''}` : 'Salvo neste aparelho';
+  $('pillNuvem').className = 'pill ' + classe;
+}
+
+$('seletorNuvem').onclick = e => { const b = e.target.closest('button[data-modo]'); if (b) escolherModo(b.dataset.modo); };
+$('btnConectar').onclick = () => conectarNuvem();
+$('btnSincronizar').onclick = () => sincronizar();
+$('pillNuvem').onclick = () => $('cardNuvem').scrollIntoView({ behavior: 'smooth' });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && provedor() && provedor().conectado()) sincronizar(); // pega mudanças de outro aparelho
+});
+
+async function iniciarNuvem() {
+  if (CONFIG_NUVEM.microsoftClientId) {
+    try { await ONEDRIVE.retornoLogin(); }
+    catch (e) { nuvem.estado = 'desconectado'; nuvem.erro = e.message; }
+  }
+  renderNuvem();
+  if (provedor() && provedor().conectado()) sincronizar();
+}
+
 render();
+iniciarNuvem();
 </script>
 </body>
 </html>

@@ -21,6 +21,9 @@ Tela para lançar os gastos do mês no lugar da planilha. É um arquivo só (`in
 
 ## Onde ficam os dados
 
-Os dados ficam salvos no navegador (localStorage), no computador. Eles somem se o histórico/dados do site forem limpos ou se você abrir em outro navegador. Use **Backup** de vez em quando para salvar um `.json`, e **Restaurar** para carregar de volta.
+No quadro **Onde salvar**, escolha:
+
+- **Neste aparelho:** os dados ficam só no navegador (localStorage). Eles somem se você limpar os dados do navegador, e não aparecem em outro navegador ou aparelho. Use **Backup** de vez em quando e **Restaurar** para carregar de volta.
+- **Google Drive** ou **OneDrive:** a página faz login na sua conta, cria a pasta *Controle de Despesas* e salva lá o arquivo `dados.json`. Assim os dados aparecem em qualquer aparelho em que você entrar com a mesma conta. Antes de usar, configure os IDs de cliente: veja [CONFIGURAR-NUVEM.md](CONFIGURAR-NUVEM.md). A nuvem só funciona pelo GitHub Pages (https) ou por `localhost`.
 
 O `.gitignore` deixa a pasta `backups/` e os arquivos `backup-despesas-*.json` fora do git, para seus dados financeiros não irem para o repositório.
