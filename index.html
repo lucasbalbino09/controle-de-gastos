@@ -90,6 +90,8 @@
   .segmented button:last-child { border-right: none; }
   .segmented button.ativo { background: var(--primary); color: #fff; }
   .segmented button.indisponivel:not(.ativo) { color: var(--muted); }
+  .segmented button:disabled { color: var(--muted); cursor: not-allowed; background: #f7f8fa; }
+  .em-breve { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: #b45309; background: #fef3c7; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
   .nuvem-status { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 14px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #9aa5b1; margin-right: 7px; vertical-align: 1px; }
   .dot.ok { background: var(--green); } .dot.erro { background: var(--red); } .dot.trab { background: #d97706; }
@@ -139,6 +141,7 @@
     .brand .pill { margin: 0 auto; }
     .segmented { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
     .segmented button { padding: 10px 4px; font-size: 14px; white-space: normal; }
+    .em-breve { display: block; width: fit-content; margin: 2px auto 0; }
 
     /* Gastos viram cartões */
     #tabGastos thead { display: none; }
@@ -201,7 +204,7 @@
     <div class="segmented" id="seletorNuvem">
       <button data-modo="local">Neste aparelho</button>
       <button data-modo="google">Google Drive</button>
-      <button data-modo="onedrive">OneDrive</button>
+      <button data-modo="onedrive" disabled title="O OneDrive ainda não está disponível">OneDrive <span class="em-breve">em breve</span></button>
     </div>
     <div class="nuvem-status">
       <span><span id="nuvemDot" class="dot"></span><span id="nuvemStatus"></span></span>
@@ -619,7 +622,7 @@ function zip(files) {
 // IDs de cliente dos apps registrados no Google e na Microsoft.
 // Eles são públicos (não são senha) e podem ficar no código. Veja CONFIGURAR-NUVEM.md.
 const CONFIG_NUVEM = {
-  googleClientId: '',      // ex.: '1234-abc.apps.googleusercontent.com'
+  googleClientId: '784811879072-nlqcrckfqm5mqakvghrs6kpph6f14e27.apps.googleusercontent.com',
   microsoftClientId: '',   // ex.: '00000000-0000-0000-0000-000000000000'
   microsoftTenant: 'common'
 };
@@ -738,7 +741,8 @@ const GOOGLE = {
    (a página só enxerga a pasta Aplicativos/Apps > <nome do app>). */
 const ONEDRIVE = {
   nome: 'OneDrive',
-  configurado: () => !!CONFIG_NUVEM.microsoftClientId,
+  emBreve: true, // tire esta linha (e o disabled do botão) quando o OneDrive for liberado
+  configurado: () => !ONEDRIVE.emBreve && !!CONFIG_NUVEM.microsoftClientId,
   escopo: 'Files.ReadWrite.AppFolder offline_access',
   _base: () => `https://login.microsoftonline.com/${CONFIG_NUVEM.microsoftTenant || 'common'}/oauth2/v2.0`,
   _redirect: () => location.origin + location.pathname.replace(/index\.html$/, ''),
@@ -937,7 +941,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function iniciarNuvem() {
-  if (CONFIG_NUVEM.microsoftClientId) {
+  if (ONEDRIVE.configurado()) {
     try { await ONEDRIVE.retornoLogin(); }
     catch (e) { nuvem.estado = 'desconectado'; nuvem.erro = e.message; }
   }

@@ -48,7 +48,10 @@ Observações:
 - Enquanto o app está em **Teste**, só os usuários de teste entram, e a tela de login avisa que o app não foi verificado. Para uso pessoal, isso basta.
 - O acesso do Google dura 1 hora. Depois disso a página mostra **Conectar ao Google Drive**. Um clique e ela reconecta, normalmente sem pedir senha.
 
-## OneDrive
+## OneDrive (em breve)
+
+O OneDrive aparece na tela como **em breve** e está desligado. Para liberar: siga os passos abaixo, coloque o ID em `microsoftClientId`, apague a linha `emBreve: true` do objeto `ONEDRIVE` e tire o `disabled` do botão do OneDrive no `index.html`.
+
 
 1. Abra <https://entra.microsoft.com/> (ou <https://portal.azure.com/>) e entre com sua conta Microsoft.
    Se pedir, crie a conta gratuita do Azure. O registro de app não tem custo.
